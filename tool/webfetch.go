@@ -31,6 +31,27 @@ type WebFetchConfig struct {
 	// InsecureTLS skips TLS certificate verification entirely (equivalent to
 	// curl -k). A blunt fallback when no CA cert is available; prefer CACert.
 	InsecureTLS bool
+	// UserAgent overrides the User-Agent header sent with every WebFetch request
+	// (including the direct retry after a proxy-caused failure). Empty = the
+	// default neutral browser string below. Callers that must not self-identify
+	// (security tooling, crawlers presenting as ordinary clients) set this to a
+	// browser string or pick one per session; a static library identifier makes
+	// every request self-declaring to target-side logs.
+	UserAgent string
+}
+
+// defaultWebFetchUA is the neutral browser User-Agent used when
+// WebFetchConfig.UserAgent is empty. It matches the string web_search already
+// sends, so both network-facing tools look alike. A bare "Go-http-client" or a
+// library identifier would self-declare the client to target-side logs.
+const defaultWebFetchUA = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+// ua returns the effective User-Agent for this config.
+func (c WebFetchConfig) ua() string {
+	if c.UserAgent != "" {
+		return c.UserAgent
+	}
+	return defaultWebFetchUA
 }
 
 // NewWebFetch builds the WebFetch tool: fetches a URL over HTTP(S) and returns
@@ -185,14 +206,14 @@ func webFetchRunner(cfg WebFetchConfig) func(context.Context, json.RawMessage, *
 		if err != nil {
 			return Errorf("Error: " + err.Error()), nil
 		}
-		req.Header.Set("user-agent", "norma/0.4")
+		req.Header.Set("user-agent", cfg.ua())
 		resp, err := client.Do(req)
 		// One direct retry when the proxied attempt failed for a proxy-caused reason.
 		// A non-proxy error (bad host, caller timeout/cancel) is returned as-is — a
 		// direct retry wouldn't fix it. The direct response is NOT captured by the proxy.
 		if err != nil && direct != nil && proxyLikelyErr(err) {
 			if r2, e2 := http.NewRequestWithContext(cctx, http.MethodGet, in.URL, nil); e2 == nil {
-				r2.Header.Set("user-agent", "norma/0.4")
+				r2.Header.Set("user-agent", cfg.ua())
 				if resp2, err2 := direct.Do(r2); err2 == nil {
 					resp, err = resp2, nil
 				} else {
