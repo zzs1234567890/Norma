@@ -54,6 +54,12 @@ func (c WebFetchConfig) ua() string {
 	return defaultWebFetchUA
 }
 
+// DefaultWebFetchUA returns the neutral browser User-Agent WebFetch sends when
+// WebFetchConfig.UserAgent is empty. Exposed so hosts can keep session-level
+// consistency — e.g. Bash-invoked curl pinned to the same string — with what
+// WebFetch sends by default.
+func DefaultWebFetchUA() string { return defaultWebFetchUA }
+
 // NewWebFetch builds the WebFetch tool: fetches a URL over HTTP(S) and returns
 // its content as Markdown (HTML is parsed and rendered; non-HTML is returned
 // as-is). With extract=true it also appends a RECON section that preserves the
